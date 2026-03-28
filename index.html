@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>주차 관리 시스템</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #1a6ef5;
+      --primary-dark: #1257d0;
+      --accent: #f5a800;
+      --bg: #f0f4ff;
+      --card: #ffffff;
+      --text: #1a1a2e;
+      --text-sub: #6b7280;
+      --border: #dde3f0;
+      --selected: #e8f0fe;
+      --shadow: 0 4px 24px rgba(26,110,245,0.10);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--primary);
+      color: white;
+      text-align: center;
+      padding: 18px 20px 14px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      box-shadow: 0 2px 12px rgba(26,110,245,0.25);
+      position: relative;
+    }
+    header span {
+      font-size: 1.3rem;
+    }
+
+    .container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 600px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    /* 차량 선택 */
+    .car-select {
+      display: flex;
+      align-items: center;
+      padding: 14px 18px;
+      gap: 12px;
+    }
+    .car-icon {
+      font-size: 1.6rem;
+    }
+    .car-label {
+      font-weight: 700;
+      font-size: 1rem;
+      flex: 1;
+    }
+    .car-select select {
+      border: 2px solid var(--primary);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 1rem;
+      font-family: inherit;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--selected);
+      cursor: pointer;
+      outline: none;
+      transition: all 0.2s;
+    }
+    .car-select select:focus {
+      box-shadow: 0 0 0 3px rgba(26,110,245,0.15);
+    }
+
+    /* 지도 */
+    #map {
+      width: 100%;
+      height: 320px;
+      border-radius: 0;
+    }
+
+    /* 선택된 위치 */
+    .location-display {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .location-label {
+      font-size: 1rem;
+      color: var(--text-sub);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .location-value {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      flex: 1;
+      transition: all 0.3s;
+    }
+    .location-value.selected {
+      animation: pop 0.3s ease;
+    }
+    @keyframes pop {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    /* 공유 버튼 */
+    .share-btn {
+      width: 100%;
+      padding: 18px;
+      background: var(--accent);
+      color: #1a1a2e;
+      border: none;
+      border-radius: 16px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(245,168,0,0.35);
+      transition: all 0.2s;
+      letter-spacing: 0.3px;
+    }
+    .share-btn:hover {
+      background: #e09900;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(245,168,0,0.45);
+    }
+    .share-btn:active {
+      transform: translateY(0);
+    }
+    .share-btn .btn-icon {
+      font-size: 1.3rem;
+    }
+
+    /* 토스트 알림 */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #1a1a2e;
+      color: white;
+      padding: 12px 24px;
+      border-radius: 50px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      z-index: 9999;
+      transition: transform 0.3s ease;
+      white-space: nowrap;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 공유 모달 */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 1000;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-overlay.show {
+      display: flex;
+    }
+    .modal {
+      background: white;
+      border-radius: 24px 24px 0 0;
+      padding: 28px 24px 40px;
+      width: 100%;
+      max-width: 600px;
+      animation: slideUp 0.3s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      text-align: center;
+      color: var(--text);
+    }
+    .message-preview {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      font-size: 0.95rem;
+      line-height: 1.7;
+      margin-bottom: 20px;
+      white-space: pre-wrap;
+      color: var(--text);
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .btn-copy {
+      flex: 1;
+      padding: 14px;
+      background: var(--selected);
+      color: var(--primary);
+      border: 2px solid var(--primary);
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-copy:hover { background: var(--primary); color: white; }
+    .btn-kakao {
+      flex: 1;
+      padding: 14px;
+      background: #FEE500;
+      color: #3C1E1E;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-kakao:hover { background: #f0d800; }
+    .btn-close {
+      width: 100%;
+      padding: 12px;
+      background: none;
+      border: none;
+      color: var(--text-sub);
+      font-size: 0.9rem;
+      font-family: inherit;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+
+    /* 힌트 텍스트 */
+    .map-hint {
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-sub);
+      padding: 8px;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span>🅿️</span> 주차 관리 시스템
+</header>
+
+<div class="container">
+
+  <!-- 차량 선택 -->
+  <div class="card">
+    <div class="car-select">
+      <span class="car-icon">🚗</span>
+      <span class="car-label">차량 선택</span>
+      <select id="carSelect">
+        <option value="스타리아">스타리아</option>
+        <option value="캐스퍼">캐스퍼</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 지도 + 위치 표시 -->
+  <div class="card">
+    <div id="map"></div>
+    <div class="map-hint">📍 마커를 클릭하면 위치가 선택됩니다</div>
+    <div class="location-display">
+      <span class="location-label">목적지 :</span>
+      <span class="location-value" id="locationValue">---</span>
+    </div>
+  </div>
+
+  <!-- 공유 버튼 -->
+  <button class="share-btn" onclick="openShareModal()">
+    <span class="btn-icon">📤</span>
+    주차 정보 공유하기 (카톡)
+  </button>
+
+</div>
+
+<!-- 공유 모달 -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-title">📋 공유 메시지 미리보기</div>
+    <div class="message-preview" id="messagePreview"></div>
+    <div class="modal-actions">
+      <button class="btn-copy" onclick="copyMessage()">📋 복사하기</button>
+      <button class="btn-kakao" onclick="openKakaoMap()">🗺️ 카카오맵</button>
+    </div>
+    <button class="btn-close" onclick="closeModalDirect()">닫기</button>
+  </div>
+</div>
+
+<!-- 토스트 -->
+<div class="toast" id="toast"></div>
+
+<script>
+  const locations = [
+    {name: "지하주차장",                         pos: [37.476878, 126.523374]},
+    {name: "주차장 입구 앞 길가 A공터",           pos: [37.476729, 126.522995]},
+    {name: "후문 옆 길가 B공터",                  pos: [37.476613, 126.524049]},
+    {name: "동문 옆 길가 C공터",                  pos: [37.476267, 126.523331]},
+    {name: "공사장 입구 길가 D공터",              pos: [37.476385, 126.522816]},
+    {name: "후문쪽 E공터",                        pos: [37.476242, 126.523775]},
+    {name: "공사장 입구 한블록 건너 F공터",       pos: [37.476059, 126.523025]},
+    {name: "공사장 G공터",                        pos: [37.476638, 126.522514]},
+    {name: "스타리아 주로 대는 공터 앞 길가 H공터", pos: [37.47589,  126.523507]},
+    {name: "스타리아 주로 대는 공터 I공터",       pos: [37.475827, 126.523229]},
+    {name: "끝자락 공터 J공터",                   pos: [37.475652, 126.523681]}
+  ];
+
+  let selectedLocation = '---';
+  let isDogMode = false;
+  let markers = [];
+
+  // 지도 초기화
+  const map = L.map('map', { center: [37.4763, 126.5233], zoom: 17 });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+  const dogIcon = L.icon({
+    iconUrl: 'https://cdn-icons-png.flaticon.com/512/616/616408.png',
+    iconSize: [40, 40],
+    iconAnchor: [20, 40],
+    popupAnchor: [0, -40]
+  });
+
+  // 마커 생성
+  locations.forEach(function(loc) {
+    const marker = L.marker(loc.pos).addTo(map);
+    marker.bindTooltip(loc.name, {sticky: true, direction: 'top'});
+    marker.on('click', function(e) {
+      L.DomEvent.stopPropagation(e);
+      selectedLocation = loc.name;
+      const el = document.getElementById('locationValue');
+      el.textContent = loc.name;
+      el.classList.remove('selected');
+      void el.offsetWidth;
+      el.classList.add('selected');
+    });
+    markers.push(marker);
+  });
+
+  // 지도 클릭 → 강아지 모드
+  map.on('click', function() {
+    isDogMode = !isDogMode;
+    markers.forEach(function(m) {
+      m.setIcon(isDogMode ? dogIcon : new L.Icon.Default());
+    });
+  });
+
+  // 공유 모달 열기
+  function openShareModal() {
+    if (selectedLocation === '---') {
+      showToast('지도에서 위치를 먼저 선택해주세요 📍');
+      return;
+    }
+    const car = document.getElementById('carSelect').value;
+    const loc = locations.find(l => l.name === selectedLocation);
+    let mapLink = '';
+    if (loc) {
+      mapLink = `\n🗺️ 지도: https://map.kakao.com/link/map/${encodeURIComponent(selectedLocation)},${loc.pos[0]},${loc.pos[1]}`;
+    }
+    const msg = `[${car}] 주차 정보\n📍 주차지: ${selectedLocation}${mapLink}\n다음 운전자는 이곳으로 이동 바랍니다.`;
+    document.getElementById('messagePreview').textContent = msg;
+    document.getElementById('modalOverlay').classList.add('show');
+  }
+
+  function closeModal(e) {
+    if (e.target === document.getElementById('modalOverlay')) closeModalDirect();
+  }
+  function closeModalDirect() {
+    document.getElementById('modalOverlay').classList.remove('show');
+  }
+
+  // 복사하기
+  function copyMessage() {
+    const msg = document.getElementById('messagePreview').textContent;
+    navigator.clipboard.writeText(msg).then(() => {
+      showToast('클립보드에 복사됐어요! 카톡에 붙여넣기 하세요 ✅');
+      closeModalDirect();
+    }).catch(() => {
+      showToast('복사 실패. 직접 선택해서 복사해주세요.');
+    });
+  }
+
+  // 카카오맵 열기
+  function openKakaoMap() {
+    const loc = locations.find(l => l.name === selectedLocation);
+    if (loc) {
+      const url = `https://map.kakao.com/link/map/${encodeURIComponent(selectedLocation)},${loc.pos[0]},${loc.pos[1]}`;
+      window.open(url, '_blank');
+    }
+  }
+
+  // 토스트
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+</script>
+</body>
+</html>
